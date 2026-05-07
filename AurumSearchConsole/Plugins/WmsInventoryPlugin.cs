@@ -98,9 +98,7 @@ namespace AurumSearchConsole.Plugins
         [Description(
             "Busca artículos próximos a caducar dentro de los próximos N días. " +
     "Devuelve JSON con: articuloId, cantidad, fechaCaducidad e IdUnitario. " +
-    "OBLIGATORIO: Después de obtener estos resultados, DEBES llamar " +
-    "BuscarUbicacionPorIdUnitario con cada IdUnitario antes de responder al usuario. " +
-    "NUNCA respondas con solo los datos de vencimiento sin completar la ubicación.")]
+    "OBLIGATORIO: Por cada 'IdUnitario' que devuelva esta lista, DEBES llamar INMEDIATAMENTE a la herramienta 'BuscarUbicacionPorIdUnitario' para saber dónde están físicamente, antes de darle la respuesta final al usuario.")]
         public async Task<string> BuscarVencimientoAsync(
             [Description("Número de días hacia el futuro (ej. 15 para 'en las próximas dos semanas', 30 para 'en el próximo mes')")]
             int dias)
@@ -207,13 +205,13 @@ namespace AurumSearchConsole.Plugins
         [KernelFunction("BuscarUbicacionPorIdUnitario")]
         [Description(
             "Obtiene las ubicaciones físicas (pasillo/rack/posición) de un artículo en el almacén. " +
-            "Devuelve JSON con: articuloId, ubicacionFisica, IdUnitario y cantidad IdUnitario. " +
+            "Devuelve JSON con:  ubicacionFisica y IdUnitario  " +
             "Usa IdUnitario exactamente como aparece en el campo 'IdUnitario' de BuscarVencimiento o BuscarStock. " +
             "Úsala cuando el usuario pregunte dónde está un artículo, o como segundo paso tras BuscarVencimiento " +
-            "para saber la ubicación de artículos próximos a caducar. Regla al usuario nunca le muestres el IdUnitario. Solamente usa esta busqueda cuando hayas pasado por BuscarVencimiento")]
+            "para saber la ubicación de artículos próximos a caducar. Regla al usuario nunca le muestres el IdUnitario y la ubicacionFisica no modificar ni interpretarla mostrarlo tal como es. Solamente usa esta busqueda cuando hayas pasado por BuscarVencimiento")]
         public async Task<string> BuscarUbicacionIdUnitarioAsync(
             [Description("Clave exacta del IdUnitario (campo IdUnitario devuelto por BuscarVencimiento o BuscarStock, ej. 'ART-001')")]
-            string articuloId)
+            int IdUnitario)
         {
             using var connection = new SqlConnection(_connectionString);
 
@@ -230,28 +228,28 @@ namespace AurumSearchConsole.Plugins
                 INNER JOIN INDAR_INACTIONWMS.dbo.Localidad L      ON UL.IdLocalidad = L.IdLocalidad
                 INNER JOIN INDAR_INACTIONWMS.dbo.Area A           ON L.IdArea = A.IdArea
                 WHERE A.IdTipoArea = 2
-                  AND U.Clave = @ArticuloId";
+                  AND U.IdUnitario = @IdUnitario";
 
-            var resultados = await connection.QueryAsync(query, new { ArticuloId = articuloId });
+            var resultados = await connection.QueryAsync(query, new { IdUnitario = IdUnitario });
 
             if (!resultados.Any())
                 return JsonSerializer.Serialize(new
                 {
-                    articuloId,
+                    IdUnitario,
                     encontrado = false,
-                    mensaje = $"El artículo {articuloId} no tiene ubicación registrada."
+                    mensaje = $"El IdUnitario {IdUnitario} no tiene ubicación registrada."
                 });
 
             var ubicaciones = resultados.Select(r => new
             {
                 ubicacionFisica = (string)r.ubicacionFisica,
-                IdUnitario = (int)r.IdUnitario,
-                cantidad = (int)r.cantidad
+                IdUnitario = (int)r.IdUnitario
+               // cantidad = (int)r.cantidad
             }).ToList();
 
             return JsonSerializer.Serialize(new
             {
-                articuloId,
+                IdUnitario,
                 encontrado = true,
                 ubicaciones
             });
